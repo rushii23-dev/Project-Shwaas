@@ -41,12 +41,22 @@ async function trim() {
   await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_ASSETS)).map((k) => cache.delete(k)));
 }
 
+/** @param {Response} res */
+function isBasicHtml(res) {
+  return res.ok && res.type === "basic" && (res.headers.get("content-type") ?? "").includes("text/html");
+}
+
+/** @param {Response} res */
+function isCacheableAsset(res) {
+  return res.ok && res.type === "basic" && !(res.headers.get("content-type") ?? "").includes("text/html");
+}
+
 /** @param {Request} request */
 async function networkFirstPage(request) {
   const cache = await caches.open(SHELL);
   try {
     const res = await fetch(request);
-    if (res.ok) await cache.put("/", res.clone());
+    if (isBasicHtml(res)) await cache.put("/", res.clone());
     return res;
   } catch {
     return (await cache.match("/")) ?? Response.error();
@@ -59,7 +69,7 @@ async function cacheFirstAsset(request) {
   const hit = await cache.match(request);
   if (hit) return hit;
   const res = await fetch(request);
-  if (res.ok) {
+  if (isCacheableAsset(res)) {
     await cache.put(request, res.clone());
     void trim();
   }
@@ -69,12 +79,13 @@ async function cacheFirstAsset(request) {
 sw.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
+  if (request.cache === "only-if-cached" && request.mode !== "same-origin") return;
   const url = new URL(request.url);
   if (url.origin !== sw.location.origin) return;
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirstPage(request));
-  } else if (url.pathname.startsWith("/assets/")) {
+  } else if (!url.search && /^\/assets\/[a-zA-Z0-9._-]+$/.test(url.pathname)) {
     event.respondWith(cacheFirstAsset(request));
   }
 });

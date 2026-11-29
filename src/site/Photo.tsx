@@ -15,6 +15,7 @@ export function Photo({
   className = "",
   imgClassName = "",
   credit = true,
+  decorative = false,
   children,
 }: {
   photo: PhotoData;
@@ -23,6 +24,7 @@ export function Photo({
   className?: string;
   imgClassName?: string;
   credit?: boolean;
+  decorative?: boolean;
   children?: ReactNode;
 }) {
   const { lang } = useApp();
@@ -32,7 +34,7 @@ export function Photo({
         src={photoUrl(photo, 1600)}
         srcSet={photoSrcSet(photo)}
         sizes={sizes}
-        alt={photo.alt[lang]}
+        alt={decorative ? "" : photo.alt[lang]}
         loading={priority ? "eager" : "lazy"}
         fetchPriority={priority ? "high" : "auto"}
         decoding="async"

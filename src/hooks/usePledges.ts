@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { SWAPS_BY_ID } from "../lib/catalog";
-import { readJson, writeJson } from "../lib/storage";
+import { readJson, storageKey, writeJson } from "../lib/storage";
 
-const KEY = "shwaas:pledges";
+const KEY = storageKey("pledges");
 
 /** Only ids that exist in the catalogue survive a read from (user-editable) storage. */
 export function parsePledges(raw: unknown): string[] {

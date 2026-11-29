@@ -76,7 +76,7 @@ export function PlanSection({
         {plan.routine.map((r, i) => {
           const Icon = KIND_ICON[r.kind];
           return (
-            <li key={`${r.time}-${i}`}>
+            <li key={`${r.time}-${r.title}-${i}`}>
               {i === firstTomorrow && i > 0 && (
                 <p className="pb-4 pl-[6.75rem] text-sm font-semibold text-ink-2">{t("plan.tomorrow")}</p>
               )}

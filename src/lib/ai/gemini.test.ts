@@ -157,9 +157,13 @@ describe("streamChat", () => {
 });
 
 describe("readSse", () => {
-  it("skips malformed events and events without data", async () => {
+  it("skips malformed events, [DONE] markers, and flushes trailing events without blank lines", async () => {
     const events: unknown[] = [];
-    for await (const ev of readSse(sse(["data: {bad json}\n\n", ": keep-alive\n\n", 'data: {"n":1}\r\n\r\n']))) events.push(ev);
-    expect(events).toEqual([{ n: 1 }]);
+    for await (const ev of readSse(
+      sse(["data: {bad json}\n\n", ": keep-alive\n\n", "data: [DONE]\n\n", 'data: {"n":1}\r\n\r\n', 'data: {"n":2}']),
+    )) {
+      events.push(ev);
+    }
+    expect(events).toEqual([{ n: 1 }, { n: 2 }]);
   });
 });

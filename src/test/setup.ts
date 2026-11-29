@@ -51,7 +51,7 @@ polyfill(window, "matchMedia", (query: string) => ({
 
 // Pages are lazy chunks. Their first render under coverage instrumentation, on a
 // busy CI runner, can take longer than Testing Library's 1 s default wait.
-configure({ asyncUtilTimeout: 5000 });
+configure({ asyncUtilTimeout: 10_000 });
 
 beforeEach(() => {
   localStorage.clear();

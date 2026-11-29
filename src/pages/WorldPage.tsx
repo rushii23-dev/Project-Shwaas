@@ -26,14 +26,16 @@ export default function WorldPage() {
       const mm = gsap.matchMedia();
       mm.add(MOTION_OK, () => {
         if (root.current) countUp(root.current, lang);
-        gsap.from("[data-bar]", {
-          scaleX: 0,
-          transformOrigin: "left center",
-          duration: 1.4,
-          ease: "expo.out",
-          stagger: 0.05,
-          scrollTrigger: { trigger: "[data-board]", start: "top 75%", once: true },
-        });
+        if (world.data?.length && root.current?.querySelector("[data-bar]")) {
+          gsap.from("[data-bar]", {
+            scaleX: 0,
+            transformOrigin: "left center",
+            duration: 1.4,
+            ease: "expo.out",
+            stagger: 0.05,
+            scrollTrigger: { trigger: "[data-board]", start: "top 75%", once: true },
+          });
+        }
         parallax("[data-borders] img", "[data-borders]", { yPercent: 12, scale: 1.1 });
       });
     },
@@ -175,7 +177,7 @@ function CityBoard({ cities }: { cities: readonly CityAir[] }) {
                     </span>
                   </span>
                 </td>
-                <td className="py-5 pr-4 text-right font-display text-xl">{fmtNumber(c.pm25, lang, 1)}</td>
+                <td className="py-5 pr-4 text-right font-display text-xl tabular-nums">{fmtNumber(c.pm25, lang, 1)}</td>
                 <td className="py-5 text-right font-display text-2xl tabular-nums">{fmtNumber(c.cigarettes, lang, 1)}</td>
               </tr>
             );

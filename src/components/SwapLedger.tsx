@@ -76,7 +76,7 @@ export function SwapLedger({ picks, profile }: { picks: Plan["swaps"]; profile: 
                     <span className="inline-block rounded-full border border-line px-2.5 py-0.5 text-xs font-medium text-ink-2">
                       {t(`swaps.scope.${swap.scope}`)}
                     </span>
-                    <label htmlFor={`${idBase}-${swap.id}`} className="chip min-h-9 py-1 text-sm font-semibold print:hidden">
+                    <label htmlFor={`${idBase}-${swap.id}`} className="chip min-h-11 py-1.5 text-sm font-semibold print:hidden">
                       <input
                         id={`${idBase}-${swap.id}`}
                         type="checkbox"

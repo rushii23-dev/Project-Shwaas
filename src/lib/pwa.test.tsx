@@ -10,11 +10,14 @@ afterEach(() => {
 });
 
 describe("hero preload", () => {
-  it("preloads the home photo only on the home page", () => {
+  it("preloads the home photo only on the home page and only once", () => {
     preloadHeroImage("/world");
     expect(document.head.querySelector("link[rel=preload]")).toBeNull();
     preloadHeroImage("/");
-    const link = document.head.querySelector("link[rel=preload]");
+    preloadHeroImage("/");
+    const links = document.head.querySelectorAll("link[rel=preload]");
+    expect(links).toHaveLength(1);
+    const link = links[0];
     expect(link).toHaveAttribute("as", "image");
     expect(link).toHaveAttribute("fetchpriority", "high");
     expect(link?.getAttribute("imagesrcset")).toContain("images.unsplash.com");
@@ -49,6 +52,20 @@ describe("service worker", () => {
     expect(register).toHaveBeenCalledWith("/sw.js");
     expect(() => created[0]?.("https://evil.example/sw.js")).toThrow(/Refusing/);
     Reflect.deleteProperty(window, "trustedTypes");
+  });
+
+  it("warns cleanly if service worker registration fails without Trusted Types", async () => {
+    vi.stubEnv("PROD", true);
+    Reflect.deleteProperty(window, "trustedTypes");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const register = vi.fn(() => Promise.reject(new Error("blocked")));
+    Object.defineProperty(navigator, "serviceWorker", { value: { register }, configurable: true });
+    registerServiceWorker();
+    window.dispatchEvent(new Event("load"));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(register).toHaveBeenCalledWith("/sw.js");
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

@@ -56,7 +56,7 @@ export function normalizeWorld(raw: unknown, cities: readonly City[] = WORLD_CIT
     .flatMap((city, i): CityAir[] => {
       const entry = list[i];
       const cur = isRecord(entry) && isRecord(entry.current) ? entry.current : null;
-      if (!cur || !isNum(cur.us_aqi) || !isNum(cur.pm2_5)) return [];
+      if (!cur || !isNum(cur.us_aqi) || cur.us_aqi < 0 || !isNum(cur.pm2_5) || cur.pm2_5 < 0) return [];
       // The current PM2.5 stands in for the day's mean: an indicative figure.
       return [{ city, aqi: Math.round(cur.us_aqi), pm25: cur.pm2_5, cigarettes: cigarettesPerDay(cur.pm2_5) }];
     })

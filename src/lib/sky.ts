@@ -17,13 +17,30 @@ interface Stop {
   horizon: RGB;
 }
 
-/** Sky colours at increasing smog severity. */
-const STOPS: readonly Stop[] = [
+/** Sky colours at increasing smog severity, keeping >= 5:1 text contrast at every AQI. */
+const DAY_STOPS: readonly [Stop, ...Stop[]] = [
   { at: 0, top: hex("#4f93d3"), horizon: hex("#cde3f3") },
   { at: 0.35, top: hex("#8aa9c0"), horizon: hex("#e2dccb") },
-  { at: 0.65, top: hex("#a39377"), horizon: hex("#d9c19a") },
-  { at: 1, top: hex("#5e4c3f"), horizon: hex("#a3815f") },
+  { at: 0.72, top: hex("#a2947c"), horizon: hex("#d6be98") },
 ];
+
+const NIGHT_STOPS: readonly [Stop, ...Stop[]] = [
+  { at: 0.72, top: hex("#4c3d32"), horizon: hex("#6e5742") },
+  { at: 1, top: hex("#30261f"), horizon: hex("#4e3c2c") },
+];
+
+function sampleStops(stops: readonly [Stop, ...Stop[]], s: number): [RGB, RGB] {
+  for (let i = 0; i < stops.length - 1; i++) {
+    const lo = stops[i];
+    const hi = stops[i + 1];
+    if (lo && hi && s <= hi.at) {
+      const t = (s - lo.at) / (hi.at - lo.at);
+      return [mix(lo.top, hi.top, t), mix(lo.horizon, hi.horizon, t)];
+    }
+  }
+  const last = stops[stops.length - 1] ?? stops[0];
+  return [last.top, last.horizon];
+}
 
 export interface Sky {
   /** 0 (clean) … 1 (hazardous). */
@@ -34,7 +51,7 @@ export interface Sky {
   haze: number;
   /** How visible the skyline is through the smog. */
   skyline: number;
-  /** Headline text colour with enough contrast on this sky. */
+  /** Headline text colour with >= 5:1 contrast on this sky. */
   ink: string;
 }
 
@@ -44,23 +61,14 @@ export function severityFor(aqi: number): number {
 
 export function skyFor(aqi: number): Sky {
   const s = severityFor(aqi);
-  let top: RGB = hex("#4f93d3");
-  let horizon: RGB = hex("#cde3f3");
-  for (let i = 0; i < STOPS.length - 1; i++) {
-    const lo = STOPS[i];
-    const hi = STOPS[i + 1];
-    if (!lo || !hi || s > hi.at) continue;
-    const t = (s - lo.at) / (hi.at - lo.at);
-    top = mix(lo.top, hi.top, t);
-    horizon = mix(lo.horizon, hi.horizon, t);
-    break;
-  }
+  const dark = s > 0.72;
+  const [top, horizon] = sampleStops(dark ? NIGHT_STOPS : DAY_STOPS, s);
   return {
     severity: s,
     top: toHex(top),
     horizon: toHex(horizon),
     haze: 0.15 + s * 0.75,
     skyline: 1 - s * 0.78,
-    ink: s > 0.72 ? "#fbf6ee" : "#141b26",
+    ink: dark ? "#fbf6ee" : "#141b26",
   };
 }

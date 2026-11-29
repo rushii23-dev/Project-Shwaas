@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { getApiKey, hasBundledKey, hasUserKey, setUserKey } from "../lib/ai/gemini";
+import { getApiKey, hasBundledKey, hasUserKey, isSafeApiKey, MAX_KEY_LENGTH, MIN_KEY_LENGTH, setUserKey } from "../lib/ai/gemini";
 import { clearMemoryCache } from "../lib/api/http";
 import { clearAll } from "../lib/storage";
 import { useApp, type ThemePref } from "../state/AppState";
@@ -11,11 +11,11 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
   const { t, lang, setLang, theme, setTheme, reset } = useApp();
   const [key, setKey] = useState("");
   const [note, setNote] = useState<string | null>(null);
-  const [, force] = useState(0);
+  const [userKeyPresent, setUserKeyPresent] = useState(() => hasUserKey());
   const keyId = useId();
   const helpId = useId();
 
-  const keyStatus = hasUserKey()
+  const keyStatus = userKeyPresent
     ? t("settings.keyActive.user")
     : getApiKey() && hasBundledKey()
       ? t("settings.keyActive.bundled")
@@ -53,6 +53,7 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
           onSubmit={(e) => {
             e.preventDefault();
             setUserKey(key);
+            setUserKeyPresent(hasUserKey());
             setKey("");
             setNote(t("settings.keySaved"));
           }}
@@ -67,24 +68,26 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             <input
               id={keyId}
               aria-describedby={helpId}
+              aria-invalid={key.trim().length >= MIN_KEY_LENGTH && !isSafeApiKey(key.trim())}
               className="field min-w-0 flex-1"
               type="password"
               autoComplete="off"
               spellCheck={false}
-              maxLength={200}
+              maxLength={MAX_KEY_LENGTH}
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
-            <button type="submit" className="btn btn-primary" disabled={key.trim().length < 20}>
+            <button type="submit" className="btn btn-primary" disabled={!isSafeApiKey(key.trim())}>
               {t("settings.keySave")}
             </button>
-            {hasUserKey() && (
+            {userKeyPresent && (
               <button
                 type="button"
                 className="btn btn-quiet"
                 onClick={() => {
                   setUserKey(null);
-                  force((n) => n + 1);
+                  setUserKeyPresent(false);
+                  setNote(t("settings.keyRemoved"));
                 }}
               >
                 {t("settings.keyRemove")}
@@ -100,7 +103,9 @@ export function SettingsDialog({ open, onClose }: { open: boolean; onClose: () =
             onClick={() => {
               clearAll();
               clearMemoryCache();
+              setUserKeyPresent(false);
               setNote(t("settings.cleared"));
+              onClose();
               reset();
             }}
           >

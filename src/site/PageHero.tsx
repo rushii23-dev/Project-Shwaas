@@ -40,7 +40,7 @@ export function PageHero({
     <section ref={root} className="on-night relative isolate flex min-h-[88svh] items-end overflow-hidden bg-night text-white">
       <div data-hero-img className="absolute inset-0 -z-10">
         <Photo photo={photo} priority className="grain h-full w-full" imgClassName="h-full w-full scale-[1.02]" />
-        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgb(15_19_26/0.55)_0%,rgb(15_19_26/0.15)_35%,rgb(15_19_26/0.92)_100%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgb(15_19_26/0.55)_0%,rgb(15_19_26/0.15)_35%,rgb(15_19_26/0.92)_100%)]" />
       </div>
       <div className="mx-auto w-full max-w-[90rem] px-5 pb-16 pt-32 sm:px-8 md:pb-24">
         <h1 data-hero-line tabIndex={-1} className="display max-w-[16ch] text-[clamp(3rem,8.5vw,7.5rem)] outline-none">

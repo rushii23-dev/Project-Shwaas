@@ -32,7 +32,7 @@ export default function HomePage() {
           <div data-hero-img className="h-full w-full">
             <Photo photo={PHOTOS.indiaGateNight} priority className="grain h-full w-full" imgClassName="h-full w-full" />
           </div>
-          <div className="absolute inset-0 bg-[radial-gradient(120%_80%_at_20%_100%,rgb(15_19_26/0.95)_0%,rgb(15_19_26/0.55)_45%,rgb(15_19_26/0.2)_75%),linear-gradient(180deg,rgb(15_19_26/0.6)_0%,transparent_30%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_80%_at_20%_100%,rgb(15_19_26/0.95)_0%,rgb(15_19_26/0.55)_45%,rgb(15_19_26/0.2)_75%),linear-gradient(180deg,rgb(15_19_26/0.6)_0%,transparent_30%)]" />
         </div>
 
         <div data-hero-copy className={`${COLUMN} w-full pb-14 pt-36 md:pb-20`}>

@@ -2,8 +2,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RichText } from "./components/ChatPanel";
+import { clearMemoryCache } from "./lib/api/http";
 import { expectNoA11yViolations, mockApis, renderApp } from "./test/app";
-import { geminiStream, json, mockFetch, openMeteoAir, openMeteoWeather, urlOf } from "./test/fixtures";
+import { geminiJson, geminiStream, json, mockFetch, openMeteoAir, openMeteoWeather, urlOf } from "./test/fixtures";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -426,6 +427,111 @@ describe("more flows", () => {
     expect(await screen.findByRole("heading", { level: 1, name: /where is your family breathing today/i })).toBeInTheDocument();
     expect(Object.keys(localStorage).filter((k) => k.startsWith("shwaas:place") || k.startsWith("shwaas:profile"))).toEqual([]);
   });
+
+  it("lets readers inspect hourly bars, expand the chart table, refresh air data, and regenerate a plan", async () => {
+    vi.stubEnv("VITE_GEMINI_API_KEY", "test-key-abcdefghijklmnopqrstuvwxyz");
+    let genCalls = 0;
+    mockApis(() => {
+      genCalls += 1;
+      return geminiJson({
+        headline: `Plan v${genCalls}`,
+        why: "Calm air.",
+        routine: [
+          { time: "07:30", kind: "commute", title: "School run", detail: "Side streets." },
+          { time: "13:00", kind: "outdoor", title: "Walk", detail: "Cleanest hour." },
+          { time: "21:30", kind: "health", title: "Sleep", detail: "Door shut." },
+        ],
+        indoor: [
+          { id: "diy_purifier", reason: "a" },
+          { id: "windows_timed", reason: "b" },
+        ],
+        swaps: [
+          { id: "commute_metro", reason: "c" },
+          { id: "carpool", reason: "d" },
+        ],
+      });
+    });
+    seedPlace();
+    seedProfile();
+    const user = userEvent.setup();
+    renderApp();
+
+    expect(await screen.findByText("Plan v1")).toBeInTheDocument();
+
+    // Hover a bar in the SVG chart and expand the accessible data table.
+    const chartSvg = screen.getByRole("img", { name: /Hourly AQI from/i });
+    const barHit = chartSvg.querySelector('rect[fill="transparent"]');
+    expect(barHit).not.toBeNull();
+    await user.hover(barHit!);
+    expect(screen.getAllByText(/PM2\.5 70 µg\/m³/).length).toBeGreaterThan(0);
+    await user.unhover(chartSvg);
+
+    await user.click(screen.getByText("Show the numbers", { selector: "summary" }));
+    expect(screen.getByRole("table", { name: "Show the numbers" })).toBeInTheDocument();
+
+    const printSpy = vi.fn();
+    vi.stubGlobal("print", printSpy);
+    await user.click(screen.getByRole("button", { name: "Print today's plan" }));
+    expect(printSpy).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: "Write a new plan" }));
+    expect(await screen.findByText("Plan v2")).toBeInTheDocument();
+  });
+
+  it("shows cached low-risk air, station details, and refreshes stale cache when tab becomes visible", async () => {
+    vi.stubEnv("VITE_GEMINI_API_KEY", "");
+    const fetch = mockApis();
+    seedPlace();
+    seedProfile();
+    const cachedSnap = {
+      place: { name: "Delhi", lat: 28.6139, lon: 77.209 },
+      timezone: "Asia/Kolkata",
+      fetchedAt: Date.now(),
+      current: { time: "2026-11-22T15:00", aqi: 20, pm25: 5, pm10: 8, no2: 10, o3: 30 },
+      weather: { tempC: 22, humidity: 45, windKmh: 12 },
+      hourly: [{ time: "2026-11-22T15:00", hour: 15, aqi: 20, pm25: 5, pm10: 8 }],
+      station: { name: "ITO", aqi: 24, distanceKm: 2.3, updated: "2026-11-22T14:50:00+05:30" },
+    };
+    localStorage.setItem("shwaas:cache:air:28.61,77.21", JSON.stringify({ at: Date.now(), data: cachedSnap }));
+    renderApp();
+    expect(await screen.findByText(/Breathing this air today carries very little risk/)).toBeInTheDocument();
+    expect(screen.getByText(/Nearest monitor, ITO: AQI 24, 2\.3 km away/)).toBeInTheDocument();
+
+    const before = fetch.mock.calls.length;
+    clearMemoryCache();
+    localStorage.setItem("shwaas:cache:air:28.61,77.21", JSON.stringify({ at: Date.now() - 20 * 60_000, data: cachedSnap }));
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("uses the native share sheet when available and explains unavailable location", async () => {
+    vi.stubEnv("VITE_GEMINI_API_KEY", "");
+    mockApis();
+    const share = vi.fn<(data?: ShareData) => Promise<void>>(() => Promise.resolve());
+    Object.defineProperty(navigator, "share", { configurable: true, value: share });
+    seedPlace();
+    seedProfile();
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(await screen.findByRole("button", { name: "Share with your group" }));
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(share.mock.calls[0]?.[0]?.text).toContain("Air in Delhi today");
+
+    // Unavailable location (code 2) shows a clear alert.
+    localStorage.clear();
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: {
+        getCurrentPosition: (_ok: PositionCallback, fail: PositionErrorCallback) =>
+          fail({ code: 2, PERMISSION_DENIED: 1 } as GeolocationPositionError),
+      },
+    });
+    renderApp();
+    await user.click(await screen.findByRole("button", { name: "Use my location" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Couldn't get your location/);
+  });
 });
 
 describe("motion", () => {
@@ -444,20 +550,21 @@ describe("motion", () => {
     );
 
   // Lazy pages plus a full animation setup can take a moment under coverage instrumentation.
-  const SLOW = { timeout: 5000 };
+  const SLOW = { timeout: 10_000 };
 
-  it("runs every story page's animation setup without errors when motion is allowed", async () => {
-    mockApis();
-    allowMotion();
-    const errors = vi.spyOn(console, "error");
-    for (const path of ["/", "/world", "/smog", "/about"]) {
+  it.each(["/", "/world", "/smog", "/about"] as const)(
+    "runs %s animation setup without errors when motion is allowed",
+    async (path) => {
+      mockApis();
+      allowMotion();
+      const errors = vi.spyOn(console, "error");
       const view = renderApp(path);
       expect(await screen.findByRole("heading", { level: 1 }, SLOW)).toBeInTheDocument();
       if (path === "/world") await screen.findAllByRole("rowheader", {}, SLOW);
       view.unmount();
-    }
-    expect(errors).not.toHaveBeenCalled();
-  });
+      expect(errors).not.toHaveBeenCalled();
+    },
+  );
 
   it("actually animates: splits the headline into words and restores it on unmount", async () => {
     mockApis();

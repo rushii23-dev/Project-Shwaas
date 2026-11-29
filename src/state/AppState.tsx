@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { isRecord } from "../lib/guards";
+import { isRecord, MAX_PLACE_NAME, MAX_REGION_NAME, sanitizeText, toFiniteNumber } from "../lib/guards";
 import { translator, type Translate } from "../lib/i18n";
 import { parseProfile } from "../lib/profile";
-import { readJson, writeJson } from "../lib/storage";
+import { readJson, storageKey, writeJson } from "../lib/storage";
 import type { Lang, Place, Profile } from "../lib/types";
 
 export type ThemePref = "system" | "light" | "dark";
@@ -23,16 +23,21 @@ interface AppState {
 
 const Ctx = createContext<AppState | null>(null);
 
-const KEYS = { lang: "shwaas:lang", theme: "shwaas:theme", place: "shwaas:place", profile: "shwaas:profile" } as const;
+const KEYS = {
+  lang: storageKey("lang"),
+  theme: storageKey("theme"),
+  place: storageKey("place"),
+  profile: storageKey("profile"),
+} as const;
 
 export function parsePlace(raw: unknown): Place | null {
   if (!isRecord(raw)) return null;
   const r = raw;
-  const lat = Number(r.lat);
-  const lon = Number(r.lon);
+  const lat = toFiniteNumber(r.lat);
+  const lon = toFiniteNumber(r.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
-  const name = typeof r.name === "string" && r.name.trim() ? r.name.slice(0, 80) : `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
-  const region = typeof r.region === "string" ? r.region.slice(0, 120) : undefined;
+  const name = sanitizeText(r.name, MAX_PLACE_NAME) || `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+  const region = sanitizeText(r.region, MAX_REGION_NAME) || undefined;
   return { lat, lon, name, ...(region ? { region } : {}) };
 }
 

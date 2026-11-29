@@ -80,57 +80,48 @@ export function headlineFor(ins: DayInsights, lang: Lang): string {
   }
 }
 
-/** Build the routine for the next waking day from the household's habits. */
-export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineItem[] {
-  const items: RoutineItem[] = [];
-  const add = (time: string, kind: RoutineItem["kind"], title: T, detail: T, impact?: T) =>
-    items.push({
-      time,
-      kind,
-      title: pick(title, lang),
-      detail: pick(detail, lang),
-      ...(impact ? { impact: pick(impact, lang) } : {}),
-    });
-  const bad = ins.risk === "limit" || ins.risk === "avoid";
-  const best = ins.best2h;
-  const bestAt = best ? fmtHour(best.start.hour, lang) : "";
+type StepAdder = (time: string, kind: RoutineItem["kind"], title: T, detail: T, impact?: T) => void;
 
-  if (p.activities.includes("morning_exercise")) {
-    if (ins.exerciseShift) {
-      const s = ins.exerciseShift;
-      add(
-        hhmm(s.to.start.hour),
-        "outdoor",
-        { en: `Move your workout to ${bestAt}`, hi: `व्यायाम ${bestAt} पर करें` },
-        {
-          en: "Early morning is when smog sits lowest. Exercise later, or do yoga indoors at dawn.",
-          hi: "सुबह-सुबह धुंध सबसे नीचे होती है। बाद में व्यायाम करें, या सुबह घर में योग करें।",
-        },
-        {
-          en: `You breathe about ${s.cutPct}% less PM2.5 during the workout.`,
-          hi: `व्यायाम के दौरान लगभग ${s.cutPct}% कम PM2.5 साँस में जाएगा।`,
-        },
-      );
-    } else if (bad) {
-      add(
-        "06:30",
-        "indoor",
-        { en: "Work out indoors today", hi: "आज घर के अंदर व्यायाम करें" },
-        {
-          en: "Hard exercise makes you breathe 3–5 times more air. Do yoga or a home workout with windows shut.",
-          hi: "तेज़ व्यायाम में 3–5 गुना ज़्यादा हवा साँस में जाती है। खिड़कियाँ बंद करके योग या घर पर व्यायाम करें।",
-        },
-      );
-    } else {
-      add(
-        "07:00",
-        "outdoor",
-        { en: "Morning walk is fine", hi: "सुबह की सैर ठीक है" },
-        { en: "Stay on parks and side lanes, away from main roads.", hi: "पार्क और गलियों में चलें, मुख्य सड़कों से दूर।" },
-      );
-    }
+function addExerciseStep(add: StepAdder, ins: DayInsights, p: Profile, bestAt: string): void {
+  if (!p.activities.includes("morning_exercise")) return;
+  if (ins.exerciseShift) {
+    const s = ins.exerciseShift;
+    add(
+      hhmm(s.to.start.hour),
+      "outdoor",
+      { en: `Move your workout to ${bestAt}`, hi: `व्यायाम ${bestAt} पर करें` },
+      {
+        en: "Early morning is when smog sits lowest. Exercise later, or do yoga indoors at dawn.",
+        hi: "सुबह-सुबह धुंध सबसे नीचे होती है। बाद में व्यायाम करें, या सुबह घर में योग करें।",
+      },
+      {
+        en: `You breathe about ${s.cutPct}% less PM2.5 during the workout.`,
+        hi: `व्यायाम के दौरान लगभग ${s.cutPct}% कम PM2.5 साँस में जाएगा।`,
+      },
+    );
+    return;
   }
+  if (ins.risk === "limit" || ins.risk === "avoid") {
+    add(
+      "06:30",
+      "indoor",
+      { en: "Work out indoors today", hi: "आज घर के अंदर व्यायाम करें" },
+      {
+        en: "Hard exercise makes you breathe 3–5 times more air. Do yoga or a home workout with windows shut.",
+        hi: "तेज़ व्यायाम में 3–5 गुना ज़्यादा हवा साँस में जाती है। खिड़कियाँ बंद करके योग या घर पर व्यायाम करें।",
+      },
+    );
+    return;
+  }
+  add(
+    "07:00",
+    "outdoor",
+    { en: "Morning walk is fine", hi: "सुबह की सैर ठीक है" },
+    { en: "Stay on parks and side lanes, away from main roads.", hi: "पार्क और गलियों में चलें, मुख्य सड़कों से दूर।" },
+  );
+}
 
+function addCommuteSteps(add: StepAdder, bad: boolean, p: Profile): void {
   if (p.activities.includes("school_run")) {
     add(
       "07:30",
@@ -147,30 +138,31 @@ export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineI
           },
     );
   }
-
-  if (p.commute.mode !== "wfh") {
-    const car = p.commute.mode.startsWith("car_");
-    add(
-      "09:00",
-      "commute",
-      { en: "Commute", hi: "दफ़्तर का सफ़र" },
-      car
+  if (p.commute.mode === "wfh") return;
+  const car = p.commute.mode.startsWith("car_");
+  add(
+    "09:00",
+    "commute",
+    { en: "Commute", hi: "दफ़्तर का सफ़र" },
+    car
+      ? {
+          en: "Windows up, air on recirculation. Switch the engine off at long red lights.",
+          hi: "शीशे बंद, एसी रीसर्कुलेशन पर। लंबी रेड लाइट पर इंजन बंद करें।",
+        }
+      : bad
         ? {
-            en: "Windows up, air on recirculation. Switch the engine off at long red lights.",
-            hi: "शीशे बंद, एसी रीसर्कुलेशन पर। लंबी रेड लाइट पर इंजन बंद करें।",
+            en: "Wear an N95 for the whole ride, and take the metro if it is an option today.",
+            hi: "पूरे सफ़र में N95 पहनें, और आज हो सके तो मेट्रो लें।",
           }
-        : bad
-          ? {
-              en: "Wear an N95 for the whole ride, and take the metro if it is an option today.",
-              hi: "पूरे सफ़र में N95 पहनें, और आज हो सके तो मेट्रो लें।",
-            }
-          : {
-              en: "A normal commute day. Keep an N95 in your bag in case it turns.",
-              hi: "आज सामान्य सफ़र है। हवा बिगड़ने के लिए बैग में N95 रखें।",
-            },
-    );
-  }
+        : {
+            en: "A normal commute day. Keep an N95 in your bag in case it turns.",
+            hi: "आज सामान्य सफ़र है। हवा बिगड़ने के लिए बैग में N95 रखें।",
+          },
+  );
+}
 
+function addWindowAndPlaySteps(add: StepAdder, ins: DayInsights, p: Profile, bestAt: string): void {
+  const best = ins.best2h;
   if (best) {
     add(
       hhmm(best.start.hour),
@@ -182,24 +174,24 @@ export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineI
       },
     );
   }
+  if (!p.activities.includes("kids_play")) return;
+  const ok = best && best.avgAqi <= 150;
+  add(
+    best ? hhmm(best.start.hour) : "16:00",
+    ok ? "outdoor" : "indoor",
+    ok
+      ? { en: `Outdoor play around ${bestAt}`, hi: `${bestAt} के आसपास बाहर खेलें` }
+      : { en: "Indoor play today", hi: "आज घर के अंदर खेलें" },
+    ok
+      ? { en: "Keep it to an hour of easy play, away from roads.", hi: "सड़क से दूर, एक घंटे तक हल्का खेल रखें।" }
+      : {
+          en: "Children breathe more air for their size. Board games, dancing or a building's indoor hall instead.",
+          hi: "बच्चे अपने आकार के हिसाब से ज़्यादा हवा साँस में लेते हैं। बोर्ड गेम, डांस या सोसाइटी का हॉल बेहतर है।",
+        },
+  );
+}
 
-  if (p.activities.includes("kids_play")) {
-    const ok = best && best.avgAqi <= 150;
-    add(
-      best ? hhmm(best.start.hour) : "16:00",
-      ok ? "outdoor" : "indoor",
-      ok
-        ? { en: `Outdoor play around ${bestAt}`, hi: `${bestAt} के आसपास बाहर खेलें` }
-        : { en: "Indoor play today", hi: "आज घर के अंदर खेलें" },
-      ok
-        ? { en: "Keep it to an hour of easy play, away from roads.", hi: "सड़क से दूर, एक घंटे तक हल्का खेल रखें।" }
-        : {
-            en: "Children breathe more air for their size. Board games, dancing or a building's indoor hall instead.",
-            hi: "बच्चे अपने आकार के हिसाब से ज़्यादा हवा साँस में लेते हैं। बोर्ड गेम, डांस या सोसाइटी का हॉल बेहतर है।",
-          },
-    );
-  }
-
+function addEveningAndHealthSteps(add: StepAdder, ins: DayInsights, p: Profile): void {
   if (ins.worst3h) {
     const w = ins.worst3h;
     add(
@@ -212,7 +204,6 @@ export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineI
       },
     );
   }
-
   if (p.activities.includes("evening_walk")) {
     const eveningBad = ins.worst3h !== null && ins.worst3h.start.hour >= 17;
     add(
@@ -227,7 +218,6 @@ export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineI
         : { en: "Keep to quieter streets and parks.", hi: "शांत गलियों और पार्कों में चलें।" },
     );
   }
-
   add(
     "19:30",
     "home",
@@ -237,7 +227,6 @@ export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineI
       hi: "तलना और तड़का दिन में घर का PM2.5 सबसे ज़्यादा बढ़ाते हैं।",
     },
   );
-
   add(
     "21:30",
     "health",
@@ -254,7 +243,6 @@ export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineI
           hi: "दरवाज़ा बंद करें और नीचे की दरार पर लपेटा तौलिया रखें।",
         },
   );
-
   if (p.sensitive.includes("respiratory") || p.sensitive.includes("heart")) {
     add(
       "08:00",
@@ -266,6 +254,26 @@ export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineI
       },
     );
   }
+}
+
+/** Build the routine for the next waking day from the household's habits. */
+export function buildRoutine(ins: DayInsights, p: Profile, lang: Lang): RoutineItem[] {
+  const items: RoutineItem[] = [];
+  const add: StepAdder = (time, kind, title, detail, impact) =>
+    items.push({
+      time,
+      kind,
+      title: pick(title, lang),
+      detail: pick(detail, lang),
+      ...(impact ? { impact: pick(impact, lang) } : {}),
+    });
+  const bad = ins.risk === "limit" || ins.risk === "avoid";
+  const bestAt = ins.best2h ? fmtHour(ins.best2h.start.hour, lang) : "";
+
+  addExerciseStep(add, ins, p, bestAt);
+  addCommuteSteps(add, bad, p);
+  addWindowAndPlaySteps(add, ins, p, bestAt);
+  addEveningAndHealthSteps(add, ins, p);
 
   return sortFromNow(items, ins.nowHour);
 }

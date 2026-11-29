@@ -36,6 +36,7 @@ function swScriptUrl(): string {
  */
 export function preloadHeroImage(pathname: string): void {
   if (pathname !== "/") return;
+  if (document.head.querySelector('link[rel="preload"][as="image"]')) return;
   const link = document.createElement("link");
   link.setAttribute("rel", "preload");
   link.setAttribute("as", "image");

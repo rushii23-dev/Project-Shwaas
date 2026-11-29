@@ -21,7 +21,7 @@ const PROFILE = {
 };
 
 /** The planner is a lazy chunk; the first render in a file can take a moment under coverage. */
-const SLOW = { timeout: 5000 };
+const SLOW = { timeout: 10_000 };
 
 const seed = (key: string, value: unknown) => localStorage.setItem(`shwaas:${key}`, JSON.stringify(value));
 const stored = (key: string): unknown => JSON.parse(localStorage.getItem(`shwaas:${key}`) ?? "null");
@@ -66,6 +66,7 @@ describe("settings", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Remove key" }));
     expect(stored("gemini-key")).toBeNull();
+    expect(within(dialog).getByRole("status")).toHaveTextContent("Key removed.");
     expect(within(dialog).getByText(/No key set/)).toBeInTheDocument();
   });
 
@@ -82,6 +83,10 @@ describe("settings", () => {
     await user.click(within(dialog).getByRole("radio", { name: "हिन्दी" }));
     expect(document.documentElement.lang).toBe("hi");
     expect(stored("lang")).toBe("hi");
+
+    // Clicking the backdrop (the <dialog> element itself) closes the dialog.
+    await user.click(dialog);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

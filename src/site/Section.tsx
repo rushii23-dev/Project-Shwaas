@@ -67,7 +67,7 @@ export function PhotoBackdrop({ photo, overlay, children }: { photo: PhotoData; 
     <div className="absolute inset-0 -z-10">
       <Photo photo={photo} className="h-full w-full" imgClassName="h-full w-full" />
       {children}
-      <div className={join("absolute inset-0", overlay)} />
+      <div className={join("pointer-events-none absolute inset-0", overlay)} />
     </div>
   );
 }

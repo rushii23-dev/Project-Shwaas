@@ -20,17 +20,18 @@ export function useAir(place: Place): AirState {
   const key = airCacheKey(place);
   const [fetched, setFetched] = useState<{ key: string; snap: AirSnapshot } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
-  const [forceTick, setForceTick] = useState(0);
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshReq, setRefreshReq] = useState<{ key: string; tick: number }>({ key: "", tick: 0 });
+  const [refreshingKey, setRefreshingKey] = useState<string | null>(null);
 
   // Cached data for this place, read once per place.
   const cachedSnap = useMemo(() => readCache(key, AIR_TTL_MS, isAirSnapshot)?.data ?? null, [key]);
   const snap = fetched?.key === key ? fetched.snap : cachedSnap ? { ...cachedSnap, place } : null;
+  const force = refreshReq.key === key && refreshReq.tick > 0;
 
   useEffect(() => {
     const c = new AbortController();
-    const go = (force: boolean) =>
-      (force ? fetchFresh(place, c.signal) : fetchAir(place, c.signal))
+    const go = (uncached: boolean) =>
+      (uncached ? fetchFresh(place, c.signal) : fetchAir(place, c.signal))
         .then((s) => {
           if (c.signal.aborted) return;
           setFetched({ key, snap: { ...s, place } });
@@ -40,26 +41,31 @@ export function useAir(place: Place): AirState {
           if (!c.signal.aborted && !isAbort(err)) setFailedKey(key);
         })
         .finally(() => {
-          if (!c.signal.aborted) setRefreshing(false);
+          if (!c.signal.aborted) setRefreshingKey(null);
         });
 
-    void go(forceTick > 0);
+    void go(force);
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") void go(false);
     }, AIR_TTL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && !readCache(key, AIR_TTL_MS, isAirSnapshot)?.fresh) void go(false);
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
       c.abort();
     };
-  }, [place, key, forceTick]);
+  }, [place, key, force, refreshReq.tick]);
 
   return {
     snap,
-    loading: refreshing || fetched?.key !== key,
+    loading: refreshingKey === key || fetched?.key !== key,
     error: failedKey === key,
     refresh: () => {
-      setRefreshing(true);
-      setForceTick((n) => n + 1);
+      setRefreshingKey(key);
+      setRefreshReq((r) => ({ key, tick: r.tick + 1 }));
     },
   };
 }

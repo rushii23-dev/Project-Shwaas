@@ -4,7 +4,7 @@
  * rule-based planner, so the family always gets a usable plan.
  */
 import { cached, isAbort, readCache, writeCache } from "../api/http";
-import { isPlan, isRecord, isRoutineKind, ROUTINE_KINDS } from "../guards";
+import { isPlan, isRecord, isRoutineKind, MAX_PLACE_NAME, ROUTINE_KINDS, sanitizeText, stripControlChars } from "../guards";
 import { coarse } from "../api/airQuality";
 import { applicableIndoor, applicableSwaps } from "../catalog";
 import { fmtHour } from "../format";
@@ -21,7 +21,7 @@ export function buildContext(snap: AirSnapshot, ins: DayInsights, p: Profile) {
   const w = (x: DayInsights["best2h"]) =>
     x ? { from: fmtHour(x.start.hour, "en"), to: fmtHour(x.end.hour + 1, "en"), aqi: x.avgAqi } : null;
   return {
-    place: `${snap.place.name}${snap.place.region ? `, ${snap.place.region}` : ""}`.slice(0, 80),
+    place: sanitizeText(`${snap.place.name}${snap.place.region ? `, ${snap.place.region}` : ""}`, MAX_PLACE_NAME),
     now: {
       localTime: snap.current.time,
       usAqi: ins.nowAqi,
@@ -116,7 +116,7 @@ Write today's plan for this family in ${LANG_NAME[lang]}.
 - indoor / swaps: use only ids from the lists above; "reason" says in one sentence why it matters for THIS household today.`;
 }
 
-const clip = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const clip = sanitizeText;
 const TIME_RE = /^(?<h>[01]?\d|2[0-3]):(?<m>[0-5]\d)$/;
 
 function toRoutineItem(r: unknown): RoutineItem | null {
@@ -251,8 +251,16 @@ CONTEXT:
 ${JSON.stringify(buildContext(snap, ins, p))}`;
 }
 
+/** Strip control characters from chat turns while preserving intentional newlines. */
+function cleanChatText(text: string, max: number): string {
+  return stripControlChars(text, true).slice(0, max);
+}
+
 export function toContents(messages: ChatMessage[]): Content[] {
-  return messages.slice(-MAX_HISTORY).map((m) => ({ role: m.role, parts: [{ text: m.text.slice(0, 2000) }] }));
+  return messages.slice(-MAX_HISTORY).map((m) => ({
+    role: m.role,
+    parts: [{ text: cleanChatText(m.text, m.role === "user" ? MAX_QUESTION_CHARS : 2000) }],
+  }));
 }
 
 export function askAssistant(opts: {

@@ -30,7 +30,7 @@ export function Welcome() {
     <section className="on-night relative isolate flex min-h-[100svh] items-center bg-night text-white">
       <div className="absolute inset-0 -z-10">
         <Photo photo={PHOTOS.palaceSmog} priority className="grain h-full w-full" imgClassName="h-full w-full" />
-        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgb(15_19_26/0.92)_0%,rgb(15_19_26/0.7)_45%,rgb(15_19_26/0.25)_100%)]" />
+        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(90deg,rgb(15_19_26/0.92)_0%,rgb(15_19_26/0.7)_45%,rgb(15_19_26/0.25)_100%)]" />
       </div>
 
       <div className="mx-auto grid w-full max-w-[90rem] items-center gap-12 px-5 pb-16 pt-28 sm:px-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">

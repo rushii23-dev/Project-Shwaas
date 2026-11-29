@@ -4,9 +4,11 @@ import { useApp } from "../state/AppState";
 export function Footer() {
   const { t } = useApp();
   return (
-    <footer className="grid gap-4 border-t border-line pt-8 text-sm text-ink-2">
+    <section aria-labelledby="method-heading" className="grid gap-4 border-t border-line pt-8 text-sm text-ink-2">
       <div>
-        <h2 className="text-base font-semibold text-ink">{t("footer.method")}</h2>
+        <h2 id="method-heading" className="text-base font-semibold text-ink">
+          {t("footer.method")}
+        </h2>
         <p className="mt-1 max-w-[70ch]">{t("footer.methodBody")}</p>
       </div>
       <p className="max-w-[70ch]">{t("footer.privacy")}</p>
@@ -19,6 +21,6 @@ export function Footer() {
           ))}
         </ul>
       </details>
-    </footer>
+    </section>
   );
 }

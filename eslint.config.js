@@ -5,7 +5,7 @@ import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 
 export default tseslint.config(
-  { ignores: ["dist", "coverage", "design_handoff", "node_modules", "public/sw.js"] },
+  { ignores: ["dist", "coverage", "demo", "design_handoff", "node_modules", "public/sw.js"] },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [
@@ -38,9 +38,20 @@ export default tseslint.config(
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
           message: "Render text nodes only — AI and API output is untrusted.",
         },
+        {
+          selector: "MemberExpression[property.name=/^(innerHTML|outerHTML)$/]",
+          message: "Never assign or read raw HTML sinks — use textContent or React nodes.",
+        },
+        {
+          selector: "CallExpression[callee.property.name=/^(insertAdjacentHTML|write|writeln)$/]",
+          message: "Never inject raw HTML strings into the DOM.",
+        },
       ],
       "no-eval": "error",
       "no-implied-eval": "error",
+      "no-new-func": "error",
+      "no-script-url": "error",
+      "no-alert": "error",
       eqeqeq: ["error", "always"],
     },
   },

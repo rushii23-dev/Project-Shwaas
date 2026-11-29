@@ -63,8 +63,11 @@ describe("parseStation (WAQI)", () => {
   it("rejects distant stations", () => {
     expect(parseStation(feed({ city: { name: "Agra", geo: [27.17, 78.0] } }), at, now)).toBeUndefined();
   });
-  it("rejects stale readings", () => {
+  it("rejects stale, missing-timestamp, future, or out-of-range stations", () => {
     expect(parseStation(feed({ time: { iso: "2021-11-01T10:00:00+05:30" } }), at, now)).toBeUndefined();
+    expect(parseStation(feed({ time: { iso: "" } }), at, now)).toBeUndefined();
+    expect(parseStation(feed({ time: { iso: "2026-11-22T18:00:00Z" } }), at, now)).toBeUndefined();
+    expect(parseStation(feed({ city: { name: "Bad", geo: [120, 77] } }), at, now)).toBeUndefined();
   });
 });
 
@@ -122,15 +125,42 @@ describe("cached", () => {
     expect(await first).toBe("AbortError");
     expect(await second).toBe("fresh");
   });
+
+  it("bounds memory cache entries to avoid unbounded growth", async () => {
+    const { writeCache, readCache } = await import("./api/http");
+    for (let i = 0; i < 110; i++) writeCache(`evict:${i}`, i);
+    // Memory holds at most 100 entries; evict:0 was evicted from memory (still readable from localStorage).
+    localStorage.removeItem("shwaas:cache:evict:0");
+    expect(readCache("evict:0", 10_000, isNum)).toBeNull();
+    localStorage.removeItem("shwaas:cache:evict:109");
+    expect(readCache("evict:109", 10_000, isNum)?.data).toBe(109);
+  });
+
+  it("evicts old cache entries and retries when localStorage quota is exceeded", async () => {
+    const { writeJson } = await import("./storage");
+    localStorage.setItem("shwaas:cache:old", "1");
+    localStorage.setItem("shwaas:profile", "keep");
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new DOMException("QuotaExceededError");
+    });
+    writeJson("shwaas:cache:new", { ok: true });
+    expect(localStorage.getItem("shwaas:cache:old")).toBeNull();
+    expect(localStorage.getItem("shwaas:profile")).toBe("keep");
+    expect(JSON.parse(localStorage.getItem("shwaas:cache:new") ?? "null")).toEqual({ ok: true });
+    vi.restoreAllMocks();
+  });
 });
 
 describe("normalizeWorld", () => {
-  it("pairs readings with cities in order, drops gaps and sorts worst first", () => {
-    const raw = WORLD_CITIES.map((_, i) => ({ current: { us_aqi: i === 2 ? null : 50 + i * 10, pm2_5: 10 + i } }));
+  it("pairs readings with cities in order, drops gaps or negative values, and sorts worst first", () => {
+    const raw = WORLD_CITIES.map((_, i) => ({
+      current: { us_aqi: i === 2 ? null : i === 3 ? -5 : 50 + i * 10, pm2_5: 10 + i },
+    }));
     const out = normalizeWorld(raw);
-    expect(out).toHaveLength(WORLD_CITIES.length - 1);
+    expect(out).toHaveLength(WORLD_CITIES.length - 2);
     expect(out[0]!.city.id).toBe("sydney");
     expect(out.map((c) => c.city.id)).not.toContain(WORLD_CITIES[2]!.id);
+    expect(out.map((c) => c.city.id)).not.toContain(WORLD_CITIES[3]!.id);
     expect(out[0]!.cigarettes).toBe(1); // 23 µg/m³ ÷ 22, one decimal
   });
 });

@@ -38,7 +38,7 @@ export function Dashboard({ place, profile }: { place: Place; profile: Profile }
 
       <div>
         {!air.snap ? (
-          <StatusScreen error={air.error} onRetry={air.refresh} />
+          <StatusScreen placeName={place.name} error={air.error} onRetry={air.refresh} />
         ) : (
           <div className="mx-auto grid max-w-[90rem] lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
             {insights && <SkyPanel snap={air.snap} ins={insights} plan={plan} loading={air.loading} onRefresh={air.refresh} />}
@@ -121,10 +121,13 @@ export function Dashboard({ place, profile }: { place: Place; profile: Profile }
   );
 }
 
-function StatusScreen({ error, onRetry }: { error: boolean; onRetry: () => void }) {
+function StatusScreen({ placeName, error, onRetry }: { placeName: string; error: boolean; onRetry: () => void }) {
   const { t } = useApp();
   return (
     <div className="grid min-h-[70dvh] place-items-center px-4 text-center">
+      <h1 tabIndex={-1} className="sr-only outline-none">
+        {t("sky.in", { place: placeName })}
+      </h1>
       {error ? (
         <div role="alert">
           <p className="max-w-md text-lg">{t("error.air")}</p>

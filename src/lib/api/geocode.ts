@@ -4,13 +4,12 @@
  * cached so we stay well inside Nominatim's 1 request/second policy, and every
  * field is validated: place names end up on screen and in AI prompts.
  */
-import { isNum, isRecord, isStr } from "../guards";
+import { isNum, isRecord, MAX_PLACE_NAME, sanitizeText } from "../guards";
 import type { Coords, Lang, Place } from "../types";
 import { coarse } from "./airQuality";
 import { cached, fetchJson } from "./http";
 
-const MAX_NAME = 80;
-const clean = (s: unknown): string | undefined => (isStr(s) && s.trim() ? s.trim().slice(0, MAX_NAME) : undefined);
+const clean = (s: unknown): string | undefined => sanitizeText(s, MAX_PLACE_NAME) || undefined;
 
 /** Pure: map an Open-Meteo geocoding response to places, skipping malformed entries. */
 export function parseSearch(res: unknown): Place[] {
@@ -25,7 +24,7 @@ export function parseSearch(res: unknown): Place[] {
 }
 
 export async function searchPlaces(query: string, lang: Lang, signal?: AbortSignal): Promise<Place[]> {
-  const q = query.trim().slice(0, 80);
+  const q = sanitizeText(query, MAX_PLACE_NAME);
   if (q.length < 2) return [];
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=${lang}&format=json`;
   const res = await cached(`geo:${lang}:${q.toLowerCase()}`, 7 * 86_400_000, isRecord, async () => {

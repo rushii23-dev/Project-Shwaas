@@ -37,7 +37,7 @@ export default defineConfig({
     css: false,
     restoreMocks: true,
     // Full user journeys under coverage instrumentation need more than the 5 s default.
-    testTimeout: 15_000,
+    testTimeout: 20_000,
     coverage: {
       provider: "v8",
       include: ["src/**"],
@@ -45,11 +45,11 @@ export default defineConfig({
       reporter: ["text-summary", "html"],
       // CI fails if coverage drops. The pure logic in src/lib is held to a higher bar.
       thresholds: {
-        statements: 95,
-        branches: 86,
-        functions: 95,
-        lines: 97,
-        "src/lib/**": { statements: 95, branches: 85, functions: 95, lines: 95 },
+        statements: 96,
+        branches: 88,
+        functions: 97,
+        lines: 98,
+        "src/lib/**": { statements: 96, branches: 88, functions: 97, lines: 97 },
       },
     },
   },

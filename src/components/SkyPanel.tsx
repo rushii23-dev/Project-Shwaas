@@ -28,7 +28,7 @@ export function SkyPanel({
       className="lg:sticky lg:top-[calc(var(--header-h)+var(--planbar-h))] lg:h-[calc(100dvh-var(--header-h)-var(--planbar-h))]"
     >
       <section aria-labelledby="now-heading" className="flex h-full flex-col px-5 pb-8 pt-8 sm:px-8 lg:px-10 lg:pt-12">
-        <h1 id="now-heading" className="text-base font-medium opacity-85">
+        <h1 id="now-heading" className="text-base font-medium">
           {t("sky.in", { place: snap.place.name })}
         </h1>
 
@@ -37,7 +37,7 @@ export function SkyPanel({
             <span className="numeral block text-[clamp(5.5rem,16vw,9.5rem)]">{snap.current.aqi}</span>
           </p>
           <div className="mb-3 grid gap-1.5">
-            <span className="text-sm font-medium opacity-80">{t("aqi")}</span>
+            <span className="text-sm font-medium">{t("aqi")}</span>
             <span
               data-band-swatch
               className="inline-flex w-fit rounded-full px-3 py-1 text-sm font-semibold"
@@ -53,7 +53,7 @@ export function SkyPanel({
         </p>
 
         <div className="mt-auto pt-10">
-          <div className="max-w-xl rounded-3xl bg-paper/88 p-5 text-ink shadow-lg backdrop-blur-md">
+          <div className="max-w-xl rounded-3xl bg-paper/94 p-5 text-ink shadow-lg backdrop-blur-md">
             <p className="text-lg font-semibold leading-snug">
               {ins.cigarettes >= 0.5 ? t("sky.cigs", { n: fmtNumber(ins.cigarettes, lang, 1) }) : t("sky.cigsLow")}
             </p>
@@ -81,7 +81,8 @@ export function SkyPanel({
                 type="button"
                 onClick={onRefresh}
                 disabled={loading}
-                className="btn btn-quiet min-h-9 px-3 py-1 text-sm print:hidden"
+                aria-busy={loading}
+                className="btn btn-quiet min-h-11 px-3.5 py-1.5 text-sm print:hidden"
               >
                 <RefreshCw aria-hidden="true" size={15} className={loading ? "animate-spin" : ""} />
                 {t("sky.refresh")}

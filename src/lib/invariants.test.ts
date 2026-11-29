@@ -12,6 +12,7 @@ import { BANDS } from "./aqi";
 import { INDOOR, INDOOR_BY_ID, SWAPS, SWAPS_BY_ID } from "./catalog";
 import { MESSAGES } from "./i18n";
 import { INDOOR_PRIORITY, SWAP_PRIORITY } from "./planner";
+import { skyFor } from "./sky";
 
 // Vitest stubs CSS imports, so read the stylesheet (the single source of truth for tokens) from disk.
 const css = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
@@ -68,6 +69,41 @@ describe("catalogue", () => {
     expect(INDOOR.filter((h) => !INDOOR_PRIORITY.includes(h.id)).map((h) => h.id)).toEqual([]);
     expect(SWAPS.filter((s) => !SWAP_PRIORITY.includes(s.id)).map((s) => s.id)).toEqual([]);
   });
+
+  it("evaluates applicability and finite non-negative impacts across diverse profiles", () => {
+    const profiles = [
+      {
+        version: 1 as const,
+        sensitive: ["children" as const],
+        commute: { mode: "car_petrol" as const, km: 10, daysPerWeek: 5 },
+        cooking: "biomass" as const,
+        heating: "wood_coal" as const,
+        purifier: false,
+        smokingIndoors: true,
+        activities: ["morning_exercise" as const],
+      },
+      {
+        version: 1 as const,
+        sensitive: [],
+        commute: { mode: "wfh" as const, km: 0, daysPerWeek: 0 },
+        cooking: "lpg" as const,
+        heating: "none" as const,
+        purifier: true,
+        smokingIndoors: false,
+        activities: [],
+      },
+    ];
+    for (const p of profiles) {
+      for (const h of INDOOR) expect(typeof h.applies(p)).toBe("boolean");
+      for (const s of SWAPS) {
+        expect(typeof s.applies(p)).toBe("boolean");
+        const imp = s.impact(p);
+        if (imp.co2KgWeek !== undefined) expect(imp.co2KgWeek).toBeGreaterThanOrEqual(0);
+        if (imp.pmGWeek !== undefined) expect(imp.pmGWeek).toBeGreaterThanOrEqual(0);
+        if (imp.doseCutPct !== undefined) expect(imp.doseCutPct).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
 });
 
 describe("photographs", () => {
@@ -75,6 +111,7 @@ describe("photographs", () => {
     for (const [key, p] of Object.entries(PHOTOS)) {
       expect(p.id, key).toMatch(/^photo-\d+-[0-9a-f]+$/);
       expect(p.by, key).toMatch(/^[\w.-]+$/);
+      expect(p.page, key).toMatch(/^[\w-]+$/);
       expect(p.alt.en.length, key).toBeGreaterThan(20);
       expect(p.alt.hi, key).toMatch(/[ऀ-ॿ]/);
     }
@@ -91,10 +128,14 @@ describe("design tokens meet WCAG AA contrast (4.5:1) in both themes", () => {
     ["ink", "paper-2"],
     ["ink-2", "paper"],
     ["ink-2", "haze"],
+    ["ink-2", "paper-2"],
     ["accent-text", "paper"],
     ["accent-text", "haze"],
+    ["accent-text", "accent-soft"],
     ["ok", "paper"],
+    ["ok", "paper-2"],
     ["warn", "paper"],
+    ["warn", "paper-2"],
     ["accent-ink", "accent"],
   ];
 
@@ -114,11 +155,20 @@ describe("design tokens meet WCAG AA contrast (4.5:1) in both themes", () => {
     ["mist", "night"],
     ["mist-2", "night"],
     ["mist", "night-2"],
+    ["mist-2", "night-2"],
   ])("night sections: --%s on --%s", (fg, bg) => {
     const a = light[fg];
     const b = light[bg];
     if (!a || !b) throw new Error(`missing token --${fg} or --${bg}`);
     expect(contrast(a, b)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("dynamic sky hero ink meets WCAG AA contrast across AQI 0–500", () => {
+    for (let aqi = 0; aqi <= 500; aqi += 5) {
+      const sky = skyFor(aqi);
+      expect(contrast(sky.ink, sky.top), `AQI ${aqi} top`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(sky.ink, sky.horizon), `AQI ${aqi} horizon`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it.each(BANDS.map((b) => [b.id, b.ink, b.color]))("AQI band chip %s: label on swatch", (_id, ink, color) => {

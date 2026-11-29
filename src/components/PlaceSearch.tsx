@@ -68,7 +68,7 @@ export function PlaceSearch({ onPick, focusOnMount = false }: { onPick: (p: Plac
         </button>
       </form>
 
-      <div aria-live="polite" className="mt-3">
+      <div aria-live="polite" aria-busy={busy} className="mt-3">
         {failed && <p className="text-warn">{t("error.air")}</p>}
         {results?.length === 0 && <p className="text-ink-2">{t("search.none")}</p>}
         {results && results.length > 0 && (

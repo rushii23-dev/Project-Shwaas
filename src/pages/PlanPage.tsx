@@ -17,7 +17,7 @@ export default function PlanPage() {
       <section className="on-night relative isolate min-h-[100svh] bg-night px-4 pb-20 pt-28 sm:px-8">
         <div className="absolute inset-0 -z-10">
           <Photo photo={PHOTOS.maskedWalk} priority className="h-full w-full" imgClassName="h-full w-full" />
-          <div className="absolute inset-0 bg-night/80" />
+          <div className="pointer-events-none absolute inset-0 bg-night/80" />
         </div>
         <div className="lift mx-auto max-w-3xl rounded-[2rem] bg-paper p-6 text-ink shadow-2xl sm:p-10">
           <h1 tabIndex={-1} className="display text-[clamp(2.2rem,5.5vw,3.6rem)] outline-none">

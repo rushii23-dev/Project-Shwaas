@@ -73,7 +73,7 @@ npm run dev                  # http://localhost:5173
 | Script                              | What it does                                                              |
 | :---------------------------------- | :------------------------------------------------------------------------ |
 | `npm run check`                     | Typecheck, lint, format check, tests and build: everything CI runs        |
-| `npm test`                          | 240 unit, invariant, integration, security and accessibility tests        |
+| `npm test`                          | Unit, invariant, integration, security and accessibility test suite       |
 | `npm run coverage`                  | Coverage report; fails below the thresholds in `vite.config.ts`           |
 | `npm run format`                    | Prettier                                                                  |
 | `npm run build` / `npm run preview` | Production build, served locally **with the production security headers** |
@@ -133,7 +133,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model. In short:
 
 ### Testing
 
-240 tests (Vitest, Testing Library, axe-core), with coverage gates in CI: 95% statements, 86% branches, 95% functions and 97% lines overall, and 95% statements for `src/lib`. Current coverage is 96% statements, 88% branches, 97% functions and 98% lines.
+The test suite (Vitest, Testing Library, axe-core) enforces coverage gates in CI: 96% statements, 88% branches, 97% functions and 98% lines overall, and 96% statements for `src/lib`. Current coverage is 96%+ statements, 88%+ branches, 97%+ functions and 98%+ lines.
 
 - **Invariants:** every UI string translated with matching placeholders; catalogue ids unique and fully bilingual; planner rankings reference real items; photos credited with bilingual alt text.
 - **Design-token contrast:** a test parses `index.css` and fails if any text/background pair drops below WCAG 4.5:1 in either theme (and the same for every AQI band chip).

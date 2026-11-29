@@ -32,6 +32,7 @@ export function countUp(scope: Element, lang: Lang): void {
  * through the viewport. Callers wrap this in a MOTION_OK matchMedia.
  */
 export function parallax(target: string, trigger: string, { yPercent, scale }: { yPercent: number; scale: number }): void {
+  if (!document.querySelector(target) || !document.querySelector(trigger)) return;
   gsap.to(target, {
     yPercent,
     scale,

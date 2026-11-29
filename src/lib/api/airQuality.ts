@@ -58,18 +58,23 @@ export function coarse(n: number): number {
 }
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const nonNeg = (v: unknown): number | null => {
+  const n = num(v);
+  return n !== null && n >= 0 ? n : null;
+};
+const ISO_HOUR_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d/;
 
 /** Pure: turn raw API payloads into the shape the app renders. Exported for tests. */
 export function normalizeAir(aq: OpenMeteoAir, wx: OpenMeteoWeather | null, place: Place, now = Date.now()): AirSnapshot {
   const c = aq.current;
-  const pm25 = num(c.pm2_5) ?? 0;
+  const pm25 = nonNeg(c.pm2_5) ?? 0;
   const current: CurrentAir = {
     time: c.time,
-    aqi: Math.round(num(c.us_aqi) ?? pm25ToAqi(pm25)),
+    aqi: Math.round(nonNeg(c.us_aqi) ?? pm25ToAqi(pm25)),
     pm25,
-    pm10: num(c.pm10) ?? 0,
-    no2: num(c.nitrogen_dioxide),
-    o3: num(c.ozone),
+    pm10: nonNeg(c.pm10) ?? 0,
+    no2: nonNeg(c.nitrogen_dioxide),
+    o3: nonNeg(c.ozone),
   };
 
   const wxIndex = new Map<string, number>();
@@ -85,21 +90,22 @@ export function normalizeAir(aq: OpenMeteoAir, wx: OpenMeteoWeather | null, plac
   for (const [i, time] of aq.hourly.time.entries()) {
     if (i < start) continue;
     if (hourly.length >= HOURS_AHEAD) break;
-    const p25 = num(aq.hourly.pm2_5[i]);
+    if (!ISO_HOUR_RE.test(time)) continue;
+    const p25 = nonNeg(aq.hourly.pm2_5[i]);
     // Open-Meteo's hourly us_aqi is a 24-hour rolling average, which hides the
     // daily cycle families plan around. Hourly bars use the instant AQI from
     // that hour's PM2.5; the headline keeps the familiar 24-hour figure.
-    const aqi = p25 !== null ? pm25ToAqi(p25) : num(aq.hourly.us_aqi[i]);
+    const aqi = p25 !== null ? pm25ToAqi(p25) : nonNeg(aq.hourly.us_aqi[i]);
     if (aqi === null) continue;
     const w = wxIndex.get(time);
-    const windKmh = w === undefined ? null : num(wx?.hourly?.wind_speed_10m?.[w]);
-    const blhM = w === undefined ? null : num(wx?.hourly?.boundary_layer_height?.[w]);
+    const windKmh = w === undefined ? null : nonNeg(wx?.hourly?.wind_speed_10m?.[w]);
+    const blhM = w === undefined ? null : nonNeg(wx?.hourly?.boundary_layer_height?.[w]);
     hourly.push({
       time,
       hour: Number(time.slice(11, 13)),
       aqi: Math.round(aqi),
       pm25: p25 ?? 0,
-      pm10: num(aq.hourly.pm10[i]) ?? 0,
+      pm10: nonNeg(aq.hourly.pm10[i]) ?? 0,
       ...(windKmh !== null ? { windKmh } : {}),
       ...(blhM !== null ? { blhM } : {}),
     });
@@ -116,6 +122,9 @@ export function normalizeAir(aq: OpenMeteoAir, wx: OpenMeteoWeather | null, plac
 
 /** Always hits the network. Use `fetchAir` for the cached path. */
 export async function fetchAirUncached(place: Place, signal?: AbortSignal): Promise<AirSnapshot> {
+  if (!Number.isFinite(place.lat) || !Number.isFinite(place.lon) || Math.abs(place.lat) > 90 || Math.abs(place.lon) > 180) {
+    throw new Error("Invalid coordinates.");
+  }
   const lat = coarse(place.lat);
   const lon = coarse(place.lon);
   const common = `latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=4`;

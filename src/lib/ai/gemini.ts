@@ -12,22 +12,41 @@
  */
 import { errorDetail, fetchJson, HttpError, isAbort } from "../api/http";
 import { isRecord, isStr } from "../guards";
-import { readJson, removeKey, writeJson } from "../storage";
+import { readJson, removeKey, storageKey, writeJson } from "../storage";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-const USER_KEY = "shwaas:gemini-key";
-const MIN_KEY_LENGTH = 20;
+const USER_KEY = storageKey("gemini-key");
+export const MIN_KEY_LENGTH = 20;
+export const MAX_KEY_LENGTH = 200;
+const DEFAULT_MODEL = "gemini-2.5-flash";
+const MODEL_RE = /^[a-z0-9._-]+$/i;
+const HEADER_SAFE_RE = /^[!-~]+$/;
+const MAX_SSE_BUFFER_BYTES = 128_000;
+const MAX_STREAM_CHARS = 24_000;
 
 /** "" and whitespace count as unset. */
 const nonEmpty = (s: unknown): string | undefined => (isStr(s) && s.trim() ? s.trim() : undefined);
 
+/** Only allow printable ASCII keys without whitespace or control chars (header-injection safe). */
+export const isSafeApiKey = (s: string): boolean =>
+  s.length >= MIN_KEY_LENGTH && s.length <= MAX_KEY_LENGTH && HEADER_SAFE_RE.test(s);
+
+/** Resolve a safe Gemini model identifier (never permits path traversal). */
+export function resolveModel(raw: unknown = import.meta.env.VITE_GEMINI_MODEL): string {
+  const m = nonEmpty(raw);
+  return m && MODEL_RE.test(m) ? m : DEFAULT_MODEL;
+}
+
 /** Read at call time so tests (and hot reload) see the current value. */
-const envKey = (): string | undefined => nonEmpty(import.meta.env.VITE_GEMINI_API_KEY);
-export const MODEL = nonEmpty(import.meta.env.VITE_GEMINI_MODEL) ?? "gemini-2.5-flash";
+const envKey = (): string | undefined => {
+  const k = nonEmpty(import.meta.env.VITE_GEMINI_API_KEY);
+  return k && isSafeApiKey(k) ? k : undefined;
+};
+export const MODEL = resolveModel();
 
 function userKey(): string | undefined {
   const own = nonEmpty(readJson(USER_KEY));
-  return own && own.length >= MIN_KEY_LENGTH ? own : undefined;
+  return own && isSafeApiKey(own) ? own : undefined;
 }
 
 export const getApiKey = (): string | undefined => userKey() ?? envKey();
@@ -36,7 +55,7 @@ export const hasUserKey = (): boolean => userKey() !== undefined;
 
 export function setUserKey(key: string | null): void {
   const k = nonEmpty(key);
-  if (k) writeJson(USER_KEY, k);
+  if (k && isSafeApiKey(k)) writeJson(USER_KEY, k);
   else removeKey(USER_KEY);
 }
 
@@ -161,28 +180,44 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-    let idx = buf.indexOf("\n\n");
-    while (idx !== -1) {
-      const event = buf.slice(0, idx);
-      buf = buf.slice(idx + 2);
-      const data = event
-        .split("\n")
-        .filter((l) => l.startsWith("data:"))
-        .map((l) => l.slice(5).trim())
-        .join("");
-      if (data) {
-        try {
-          yield JSON.parse(data) as unknown;
-        } catch {
-          /* skip malformed chunk */
-        }
-      }
-      idx = buf.indexOf("\n\n");
+
+  const parseEvent = (event: string): unknown => {
+    const data = event
+      .split("\n")
+      .filter((l) => l.startsWith("data:"))
+      .map((l) => l.slice(5).trim())
+      .join("");
+    if (!data || data === "[DONE]") return undefined;
+    try {
+      return JSON.parse(data) as unknown;
+    } catch {
+      return undefined;
     }
+  };
+
+  try {
+    for (; ;) {
+      const { value, done } = await reader.read();
+      if (done) {
+        buf += decoder.decode().replace(/\r\n/g, "\n");
+        break;
+      }
+      buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      if (buf.length > MAX_SSE_BUFFER_BYTES) throw new AiUnavailableError("bad_response", "stream too large");
+      let idx = buf.indexOf("\n\n");
+      while (idx !== -1) {
+        const parsed = parseEvent(buf.slice(0, idx));
+        buf = buf.slice(idx + 2);
+        if (parsed !== undefined) yield parsed;
+        idx = buf.indexOf("\n\n");
+      }
+    }
+    if (buf.trim()) {
+      const trailing = parseEvent(buf);
+      if (trailing !== undefined) yield trailing;
+    }
+  } finally {
+    reader.releaseLock();
   }
 }
 
@@ -217,8 +252,9 @@ export async function streamChat(opts: {
   for await (const chunk of readSse(res.body)) {
     const piece = textOf(chunk);
     if (piece) {
-      full += piece;
+      full = (full + piece).slice(0, MAX_STREAM_CHARS);
       opts.onText(full);
+      if (full.length >= MAX_STREAM_CHARS) break;
     }
   }
   if (!full) throw new AiUnavailableError("bad_response", "empty");

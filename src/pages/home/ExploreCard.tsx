@@ -21,6 +21,7 @@ export function ExploreCard({
         photo={photo}
         sizes="(min-width: 768px) 50vw, 100vw"
         credit={false}
+        decorative
         className="absolute inset-0 -z-10 h-full w-full"
         imgClassName="h-full w-full transition-transform duration-[1.4s] ease-[var(--ease-settle)] group-hover:scale-105"
       />

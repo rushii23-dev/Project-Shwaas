@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { Send, Square } from "lucide-react";
 import { askAssistant, type ChatMessage, MAX_QUESTION_CHARS } from "../lib/ai/assistant";
 import { AiUnavailableError } from "../lib/ai/gemini";
 import { isAbort } from "../lib/api/http";
+import { stripControlChars } from "../lib/guards";
 import type { MessageKey } from "../lib/i18n";
 import type { DayInsights } from "../lib/insights";
 import type { AirSnapshot, Profile } from "../lib/types";
@@ -10,30 +11,36 @@ import { useApp } from "../state/AppState";
 
 const SUGGESTIONS: readonly MessageKey[] = ["chat.s1", "chat.s2", "chat.s3"];
 
+interface ChatItem extends ChatMessage {
+  id: number;
+}
+
 /**
  * Streaming Q&A grounded in today's forecast and the household profile.
  * Loaded lazily: nobody pays for it until they open it.
  */
 export default function ChatPanel({ snap, ins, profile }: { snap: AirSnapshot; ins: DayInsights; profile: Profile }) {
   const { t, lang } = useApp();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatItem[]>([]);
   const [draft, setDraft] = useState("");
   const [streaming, setStreaming] = useState<string | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
   const ctrl = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const partial = useRef("");
+  const nextId = useRef(1);
   const inputId = useId();
 
   useEffect(() => () => ctrl.current?.abort(), []);
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    endRef.current?.scrollIntoView({ block: "end", behavior: reduced ? "auto" : "smooth" });
   }, [messages, streaming]);
 
   async function ask(question: string) {
-    const q = question.trim().slice(0, MAX_QUESTION_CHARS);
+    const q = stripControlChars(question, true).trim().slice(0, MAX_QUESTION_CHARS);
     if (!q || streaming !== null) return;
-    const history: ChatMessage[] = [...messages, { role: "user", text: q }];
+    const history: ChatItem[] = [...messages, { id: nextId.current++, role: "user", text: q }];
     setMessages(history);
     setDraft("");
     setError(null);
@@ -47,15 +54,16 @@ export default function ChatPanel({ snap, ins, profile }: { snap: AirSnapshot; i
     };
     try {
       const answer = await askAssistant({ snap, ins, profile, lang, messages: history, signal: c.signal, onText });
-      setMessages([...history, { role: "model", text: answer }]);
+      setMessages([...history, { id: nextId.current++, role: "model", text: answer }]);
     } catch (err) {
       if (isAbort(err)) {
         // Stopped by the user: keep whatever had arrived.
-        if (partial.current) setMessages([...history, { role: "model", text: partial.current }]);
+        if (partial.current) setMessages([...history, { id: nextId.current++, role: "model", text: partial.current }]);
       } else {
         setError(`chat.error.${err instanceof AiUnavailableError ? err.reason : "network"}`);
       }
     } finally {
+      if (ctrl.current === c) ctrl.current = null;
       setStreaming(null);
     }
   }
@@ -82,9 +90,8 @@ export default function ChatPanel({ snap, ins, profile }: { snap: AirSnapshot; i
               </ul>
             </div>
           )}
-          {/* The log only ever grows at the end, so a message's position is a stable key. */}
-          {messages.map((m, i) => (
-            <Bubble key={i} who={m.role === "user" ? t("chat.you") : t("chat.bot")} mine={m.role === "user"} text={m.text} />
+          {messages.map((m) => (
+            <Bubble key={m.id} who={m.role === "user" ? t("chat.you") : t("chat.bot")} mine={m.role === "user"} text={m.text} />
           ))}
           {streaming !== null && <Bubble who={t("chat.bot")} mine={false} text={streaming || t("chat.thinking")} />}
           {error && (
@@ -143,7 +150,7 @@ export default function ChatPanel({ snap, ins, profile }: { snap: AirSnapshot; i
   );
 }
 
-function Bubble({ who, mine, text }: { who: string; mine: boolean; text: string }) {
+const Bubble = memo(function Bubble({ who, mine, text }: { who: string; mine: boolean; text: string }) {
   return (
     <div className={mine ? "ml-10 justify-self-end" : "mr-6"}>
       <p className="mb-1 text-xs font-semibold text-ink-2">{who}</p>
@@ -152,7 +159,7 @@ function Bubble({ who, mine, text }: { who: string; mine: boolean; text: string 
       </div>
     </div>
   );
-}
+});
 
 /** Minimal, safe formatting: paragraphs and "- " bullets as React text nodes. Never HTML. */
 export function RichText({ text }: { text: string }) {

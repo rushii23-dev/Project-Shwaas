@@ -7,7 +7,7 @@
  * validated, never just cast.
  */
 import { isNum, isRecord } from "../guards";
-import { readJson, writeJson } from "../storage";
+import { readJson, storageKey, writeJson } from "../storage";
 
 export class HttpError extends Error {
   readonly status: number;
@@ -59,9 +59,10 @@ interface Entry {
   data: unknown;
 }
 
+const MAX_MEMORY_ENTRIES = 100;
 const memory = new Map<string, Entry>();
 const inflight = new Map<string, Promise<unknown>>();
-const PREFIX = "shwaas:cache:";
+const PREFIX = storageKey("cache:");
 
 function readEntry(key: string): Entry | null {
   const hit = memory.get(key);
@@ -86,6 +87,11 @@ export function readCache<T>(
 
 export function writeCache(key: string, data: unknown): void {
   const entry: Entry = { at: Date.now(), data };
+  if (memory.has(key)) memory.delete(key);
+  else if (memory.size >= MAX_MEMORY_ENTRIES) {
+    const oldest = memory.keys().next().value;
+    if (oldest !== undefined) memory.delete(oldest);
+  }
   memory.set(key, entry);
   writeJson(PREFIX + key, entry);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { bandFor } from "../lib/aqi";
 import { fmtHour } from "../lib/format";
 import type { DayInsights } from "../lib/insights";
@@ -35,35 +35,38 @@ export function ForecastChart({ hours, ins }: { hours: HourPoint[]; ins: DayInsi
   const descId = useId();
   const [boxRef, W] = useWidth<HTMLDivElement>(640);
   const tickEvery = W < 480 ? 6 : 3;
-  const data = hours.slice(0, 24);
+  const data = useMemo(() => hours.slice(0, 24), [hours]);
   const firstHour = data[0];
   const lastHour = data[data.length - 1];
-  if (!firstHour || !lastHour) return null;
+  const layout = useMemo(() => {
+    if (!firstHour || !lastHour) return null;
+    const max = Math.max(200, ...data.map((d) => d.aqi)) * 1.08;
+    const plotW = W - PAD.l - PAD.r;
+    const plotH = H - PAD.t - PAD.b;
+    const bw = plotW / data.length;
+    const y = (v: number) => PAD.t + plotH - (v / max) * plotH;
+    const x = (i: number) => PAD.l + i * bw;
+    const idx = (h: HourPoint | undefined) => (h ? data.findIndex((d) => d.time === h.time) : -1);
+    const windows = [
+      ins.best2h && { label: t("chart.best"), from: idx(ins.best2h.start), to: idx(ins.best2h.end), tone: "var(--accent)" },
+      ins.worst3h && { label: t("chart.worst"), from: idx(ins.worst3h.start), to: idx(ins.worst3h.end), tone: "var(--ink-2)" },
+    ].filter((w): w is { label: string; from: number; to: number; tone: string } => !!w && w.from >= 0 && w.to >= 0);
+    const minP = data.reduce((a, b) => (b.aqi < a.aqi ? b : a));
+    const maxP = data.reduce((a, b) => (b.aqi > a.aqi ? b : a));
+    const desc = t("chart.desc", {
+      from: fmtHour(firstHour.hour, lang),
+      to: fmtHour(lastHour.hour, lang),
+      min: minP.aqi,
+      minAt: fmtHour(minP.hour, lang),
+      max: maxP.aqi,
+      maxAt: fmtHour(maxP.hour, lang),
+    });
+    const grid = [50, 100, 150, 200, 300].filter((g) => g < max);
+    return { plotH, bw, y, x, windows, desc, grid };
+  }, [data, firstHour, lastHour, W, ins.best2h, ins.worst3h, lang, t]);
 
-  const max = Math.max(200, ...data.map((d) => d.aqi)) * 1.08;
-  const plotW = W - PAD.l - PAD.r;
-  const plotH = H - PAD.t - PAD.b;
-  const bw = plotW / data.length;
-  const y = (v: number) => PAD.t + plotH - (v / max) * plotH;
-  const x = (i: number) => PAD.l + i * bw;
-
-  const idx = (h: HourPoint | undefined) => (h ? data.findIndex((d) => d.time === h.time) : -1);
-  const windows = [
-    ins.best2h && { label: t("chart.best"), from: idx(ins.best2h.start), to: idx(ins.best2h.end), tone: "var(--accent)" },
-    ins.worst3h && { label: t("chart.worst"), from: idx(ins.worst3h.start), to: idx(ins.worst3h.end), tone: "var(--ink-2)" },
-  ].filter((w): w is { label: string; from: number; to: number; tone: string } => !!w && w.from >= 0 && w.to >= 0);
-
-  const minP = data.reduce((a, b) => (b.aqi < a.aqi ? b : a));
-  const maxP = data.reduce((a, b) => (b.aqi > a.aqi ? b : a));
-  const desc = t("chart.desc", {
-    from: fmtHour(firstHour.hour, lang),
-    to: fmtHour(lastHour.hour, lang),
-    min: minP.aqi,
-    minAt: fmtHour(minP.hour, lang),
-    max: maxP.aqi,
-    maxAt: fmtHour(maxP.hour, lang),
-  });
-  const grid = [50, 100, 150, 200, 300].filter((g) => g < max);
+  if (!layout) return null;
+  const { plotH, bw, y, x, windows, desc, grid } = layout;
   const hovered = hover !== null ? data[hover] : undefined;
 
   return (
@@ -85,29 +88,35 @@ export function ForecastChart({ hours, ins }: { hours: HourPoint[]; ins: DayInsi
           aria-labelledby={descId}
           onMouseLeave={() => setHover(null)}
         >
-          {windows.map((w) => (
-            <g key={w.label}>
-              <rect
-                x={x(w.from)}
-                y={PAD.t - 4}
-                width={(w.to - w.from + 1) * bw}
-                height={plotH + 4}
-                fill={w.tone}
-                opacity={0.1}
-                rx={6}
-              />
-              <text
-                x={x(w.to) + bw > W - 60 ? x(w.to + 1) - 2 : x(w.from) + 2}
-                textAnchor={x(w.to) + bw > W - 60 ? "end" : "start"}
-                y={PAD.t - 10}
-                fontSize="13"
-                fontWeight="600"
-                fill="var(--ink)"
-              >
-                {w.label}
-              </text>
-            </g>
-          ))}
+          {windows.map((w, wi) => {
+            const nearEnd = x(w.to) + bw > W - 60;
+            const prev = wi > 0 ? windows[wi - 1] : undefined;
+            const collides = prev && Math.abs(x(w.from) - x(prev.from)) < 72;
+            const lx = Math.max(PAD.l, Math.min(W - PAD.r, nearEnd ? x(w.to + 1) - 2 : x(w.from) + 2));
+            return (
+              <g key={w.label}>
+                <rect
+                  x={x(w.from)}
+                  y={PAD.t - 4}
+                  width={(w.to - w.from + 1) * bw}
+                  height={plotH + 4}
+                  fill={w.tone}
+                  opacity={0.1}
+                  rx={6}
+                />
+                <text
+                  x={lx}
+                  textAnchor={nearEnd ? "end" : "start"}
+                  y={collides ? PAD.t + 12 : PAD.t - 10}
+                  fontSize="13"
+                  fontWeight="600"
+                  fill="var(--ink)"
+                >
+                  {w.label}
+                </text>
+              </g>
+            );
+          })}
           {grid.map((g) => (
             <g key={g}>
               <line x1={PAD.l} x2={W - PAD.r} y1={y(g)} y2={y(g)} stroke="var(--line)" strokeWidth={1} />

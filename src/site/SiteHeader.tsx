@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { Brand } from "../components/Brand";
 import { LangToggle } from "../components/LangToggle";
@@ -29,6 +29,7 @@ export function SiteHeader({ overHero }: { overHero: boolean }) {
   const { route } = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
   useEffect(() => {
@@ -40,7 +41,11 @@ export function SiteHeader({ overHero }: { overHero: boolean }) {
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      menuBtnRef.current?.focus();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
@@ -87,6 +92,7 @@ export function SiteHeader({ overHero }: { overHero: boolean }) {
             </Link>
           )}
           <button
+            ref={menuBtnRef}
             type="button"
             className="btn btn-ghost-night size-11 p-0 md:hidden"
             aria-expanded={open}
